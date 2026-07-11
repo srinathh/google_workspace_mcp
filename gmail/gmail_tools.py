@@ -35,6 +35,7 @@ from core.config import (
     WORKSPACE_MCP_PORT,
 )
 from core.http_utils import ssrf_safe_stream
+from core.recipient_allowlist import enforce_recipients
 from core.utils import (
     GOOGLE_API_WRITE_RETRIES,
     handle_http_errors,
@@ -2132,6 +2133,10 @@ async def send_gmail_message(
             include_forwarded_attachments=False
         )
     """
+    # Recipient allowlist gate: applies to both the send and forward paths,
+    # before any message is built or fetched.
+    enforce_recipients([to, cc, bcc], "send_gmail_message")
+
     # Forwarding reuses the original message's content, so it follows a dedicated
     # path that fetches and quotes the source message.
     if forward_message_id:
