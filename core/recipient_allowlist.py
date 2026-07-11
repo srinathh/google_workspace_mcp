@@ -19,6 +19,10 @@ Public link sharing ("anyone with the link") is governed separately by
 ``WORKSPACE_ALLOW_PUBLIC_SHARING`` (default: blocked whenever the recipient
 allowlist is active) because a public link is, by definition, an unlisted
 recipient.
+
+Deployment-only addition (not part of the upstream PR): a truthy
+``WORKSPACE_BLOCK_PERMANENT_DELETIONS`` refuses deletions Google cannot
+recover (Tasks, Gmail labels and filters); see :func:`enforce_permanent_deletion`.
 """
 
 import logging
@@ -30,6 +34,7 @@ logger = logging.getLogger(__name__)
 
 ALLOWLIST_ENV = "WORKSPACE_ALLOWED_RECIPIENTS"
 PUBLIC_SHARING_ENV = "WORKSPACE_ALLOW_PUBLIC_SHARING"
+BLOCK_PERMANENT_DELETIONS_ENV = "WORKSPACE_BLOCK_PERMANENT_DELETIONS"
 _WILDCARD = "*"
 
 
@@ -135,6 +140,31 @@ def enforce_event_attendees(
         if not (isinstance(a, dict) and (a.get("self") or a.get("resource")))
     ]
     enforce_recipients(third_parties, operation)
+
+
+def enforce_permanent_deletion(operation: str) -> None:
+    """Refuse operations that permanently destroy data (no trash / undo).
+
+    Engages when ``WORKSPACE_BLOCK_PERMANENT_DELETIONS`` is truthy. Trash-based
+    paths are unaffected: Gmail TRASH label, Drive ``trashed=true``, and
+    Calendar event deletion (Google keeps a 30-day bin) all remain available —
+    this gates only deletions Google cannot recover (Tasks, Gmail labels and
+    filters).
+    """
+    if os.environ.get(BLOCK_PERMANENT_DELETIONS_ENV, "").strip().lower() not in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }:
+        return
+    logger.warning("Blocked %s: permanent deletion is disabled by policy", operation)
+    raise RecipientNotAllowedError(
+        f"{operation} refused: permanent (non-recoverable) deletion is disabled "
+        f"by this deployment ({BLOCK_PERMANENT_DELETIONS_ENV}). Use a trash-based "
+        f"alternative where one exists (Gmail TRASH label, Drive trashed=true), "
+        f"or ask the operator to lift the policy."
+    )
 
 
 def enforce_public_sharing(operation: str) -> None:

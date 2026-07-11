@@ -11,11 +11,13 @@ import pytest
 
 from core.recipient_allowlist import (
     ALLOWLIST_ENV,
+    BLOCK_PERMANENT_DELETIONS_ENV,
     PUBLIC_SHARING_ENV,
     RecipientNotAllowedError,
     allowlist_active,
     enforce_drive_access,
     enforce_event_attendees,
+    enforce_permanent_deletion,
     enforce_public_sharing,
     enforce_recipients,
 )
@@ -244,3 +246,29 @@ class TestEnforceEventAttendees:
         enforce_event_attendees(["Mum <mum@example.com>"], "create_event")
         with pytest.raises(RecipientNotAllowedError):
             enforce_event_attendees(["x@example.com"], "create_event")
+
+
+class TestEnforcePermanentDeletion:
+    def test_noop_when_env_absent(self, monkeypatch):
+        """Unset env var means permanent deletions are not gated."""
+        monkeypatch.delenv(BLOCK_PERMANENT_DELETIONS_ENV, raising=False)
+        enforce_permanent_deletion("manage_task.delete")
+
+    def test_noop_when_env_falsey(self, monkeypatch):
+        """A falsey value leaves permanent deletions ungated."""
+        monkeypatch.setenv(BLOCK_PERMANENT_DELETIONS_ENV, "false")
+        enforce_permanent_deletion("manage_task.delete")
+
+    def test_blocked_when_env_truthy(self, monkeypatch):
+        """A truthy value refuses the deletion, naming the operation."""
+        monkeypatch.setenv(BLOCK_PERMANENT_DELETIONS_ENV, "true")
+        with pytest.raises(RecipientNotAllowedError) as exc:
+            enforce_permanent_deletion("manage_task.delete")
+        assert "manage_task.delete" in str(exc.value)
+
+    def test_independent_of_recipient_allowlist(self, monkeypatch):
+        """The deletion policy stands alone; no recipient allowlist is needed."""
+        monkeypatch.delenv(ALLOWLIST_ENV, raising=False)
+        monkeypatch.setenv(BLOCK_PERMANENT_DELETIONS_ENV, "1")
+        with pytest.raises(RecipientNotAllowedError):
+            enforce_permanent_deletion("manage_gmail_label.delete")
