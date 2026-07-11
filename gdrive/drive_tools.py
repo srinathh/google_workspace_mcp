@@ -24,7 +24,7 @@ from mcp.types import ToolAnnotations
 from auth.service_decorator import require_google_service
 from auth.oauth_config import is_stateless_mode
 from core.attachment_storage import get_attachment_storage, get_attachment_url
-from core.recipient_allowlist import enforce_public_sharing
+from core.recipient_allowlist import enforce_public_sharing, enforce_recipients
 from core.utils import (
     GOOGLE_API_WRITE_RETRIES,
     IMAGE_MIME_TYPES,
@@ -2119,6 +2119,24 @@ async def manage_drive_access(
         raise ValueError(
             f"Invalid action '{action}'. Must be one of: {', '.join(valid_actions)}"
         )
+
+    # Recipient-allowlist gate, before any resolution or API call. Grants to
+    # user/group emails (and ownership transfers) are recipient-bearing;
+    # domain/anyone grants expose to unlisted recipients and fall under the
+    # public-sharing policy. "update"/"revoke" act on existing grants only.
+    if action == "grant":
+        if share_type in ("user", "group"):
+            enforce_recipients([share_with], "manage_drive_access")
+        else:
+            enforce_public_sharing("manage_drive_access")
+    elif action == "grant_batch":
+        for recipient in recipients or []:
+            if recipient.get("domain") or not recipient.get("email"):
+                enforce_public_sharing("manage_drive_access")
+            else:
+                enforce_recipients([recipient], "manage_drive_access")
+    elif action == "transfer_owner":
+        enforce_recipients([new_owner_email], "manage_drive_access")
 
     logger.info(
         f"[manage_drive_access] Invoked. Email: '{user_google_email}', "

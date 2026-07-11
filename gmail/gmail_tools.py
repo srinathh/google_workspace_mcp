@@ -3270,6 +3270,10 @@ async def manage_gmail_filter(
                 "criteria and filter_action are required for create action"
             )
         logger.info("[manage_gmail_filter] Creating filter")
+        # A filter with a "forward" action auto-forwards matching mail — that
+        # recipient must be allowlisted like any other outbound address.
+        if filter_action.get("forward"):
+            enforce_recipients([filter_action["forward"]], "manage_gmail_filter")
         filter_body = {"criteria": criteria, "action": filter_action}
         created_filter = await asyncio.to_thread(
             service.users()
