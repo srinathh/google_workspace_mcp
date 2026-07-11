@@ -17,6 +17,7 @@ from auth.permissions import is_action_denied
 from mcp.types import ToolAnnotations
 
 from auth.service_decorator import require_google_service
+from core.recipient_allowlist import enforce_permanent_deletion
 from core.server import server
 from core.utils import UserInputError, handle_http_errors
 
@@ -382,6 +383,7 @@ async def manage_task_list(
         )
 
     if action == "delete":
+        enforce_permanent_deletion("manage_task_list.delete")
         if not task_list_id:
             raise UserInputError("'task_list_id' is required for the 'delete' action.")
         return await _delete_task_list_impl(service, user_google_email, task_list_id)
@@ -999,6 +1001,7 @@ async def manage_task(
         )
 
     if action == "delete":
+        enforce_permanent_deletion("manage_task.delete")
         if not task_id:
             raise UserInputError("'task_id' is required for the 'delete' action.")
         return await _delete_task_impl(

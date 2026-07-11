@@ -10,9 +10,11 @@ import pytest
 
 from core.recipient_allowlist import (
     ALLOWLIST_ENV,
+    BLOCK_PERMANENT_DELETIONS_ENV,
     PUBLIC_SHARING_ENV,
     RecipientNotAllowedError,
     allowlist_active,
+    enforce_permanent_deletion,
     enforce_public_sharing,
     enforce_recipients,
 )
@@ -117,3 +119,26 @@ class TestEnforcePublicSharing:
         monkeypatch.setenv(PUBLIC_SHARING_ENV, "false")
         with pytest.raises(RecipientNotAllowedError):
             enforce_public_sharing("set_drive_file_permissions")
+
+
+class TestEnforcePermanentDeletion:
+    def test_noop_when_env_absent(self, monkeypatch):
+        monkeypatch.delenv(BLOCK_PERMANENT_DELETIONS_ENV, raising=False)
+        enforce_permanent_deletion("manage_task.delete")
+
+    def test_noop_when_env_falsey(self, monkeypatch):
+        monkeypatch.setenv(BLOCK_PERMANENT_DELETIONS_ENV, "false")
+        enforce_permanent_deletion("manage_task.delete")
+
+    def test_blocked_when_env_truthy(self, monkeypatch):
+        monkeypatch.setenv(BLOCK_PERMANENT_DELETIONS_ENV, "true")
+        with pytest.raises(RecipientNotAllowedError) as exc:
+            enforce_permanent_deletion("manage_task.delete")
+        assert "manage_task.delete" in str(exc.value)
+
+    def test_independent_of_recipient_allowlist(self, monkeypatch):
+        # Deletion policy stands alone — no WORKSPACE_ALLOWED_RECIPIENTS needed.
+        monkeypatch.delenv(ALLOWLIST_ENV, raising=False)
+        monkeypatch.setenv(BLOCK_PERMANENT_DELETIONS_ENV, "1")
+        with pytest.raises(RecipientNotAllowedError):
+            enforce_permanent_deletion("manage_gmail_label.delete")

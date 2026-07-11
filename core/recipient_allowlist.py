@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 ALLOWLIST_ENV = "WORKSPACE_ALLOWED_RECIPIENTS"
 PUBLIC_SHARING_ENV = "WORKSPACE_ALLOW_PUBLIC_SHARING"
+BLOCK_PERMANENT_DELETIONS_ENV = "WORKSPACE_BLOCK_PERMANENT_DELETIONS"
 _WILDCARD = "*"
 
 
@@ -120,6 +121,28 @@ def enforce_recipients(
             f"({ALLOWLIST_ENV}): {', '.join(rejected)}. "
             f"Ask the operator to add them if this is intended."
         )
+
+
+def enforce_permanent_deletion(operation: str) -> None:
+    """Refuse operations that permanently destroy data (no trash / undo).
+
+    Engages when ``WORKSPACE_BLOCK_PERMANENT_DELETIONS`` is truthy. Trash-based
+    paths are unaffected: Gmail TRASH label, Drive ``trashed=true``, and
+    Calendar event deletion (Google keeps a 30-day bin) all remain available —
+    this gates only deletions Google cannot recover (Tasks, Gmail labels and
+    filters).
+    """
+    if os.environ.get(BLOCK_PERMANENT_DELETIONS_ENV, "").strip().lower() not in {
+        "1", "true", "yes", "on",
+    }:
+        return
+    logger.warning("Blocked %s: permanent deletion is disabled by policy", operation)
+    raise RecipientNotAllowedError(
+        f"{operation} refused: permanent (non-recoverable) deletion is disabled "
+        f"by this deployment ({BLOCK_PERMANENT_DELETIONS_ENV}). Use a trash-based "
+        f"alternative where one exists (Gmail TRASH label, Drive trashed=true), "
+        f"or ask the operator to lift the policy."
+    )
 
 
 def enforce_public_sharing(operation: str) -> None:

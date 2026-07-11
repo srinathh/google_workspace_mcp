@@ -35,7 +35,7 @@ from core.config import (
     WORKSPACE_MCP_PORT,
 )
 from core.http_utils import ssrf_safe_stream
-from core.recipient_allowlist import enforce_recipients
+from core.recipient_allowlist import enforce_permanent_deletion, enforce_recipients
 from core.utils import (
     GOOGLE_API_WRITE_RETRIES,
     handle_http_errors,
@@ -3134,6 +3134,7 @@ async def manage_gmail_label(
         return f"Label updated successfully!\nName: {updated_label['name']}\nID: {updated_label['id']}"
 
     elif action == "delete":
+        enforce_permanent_deletion("manage_gmail_label.delete")
         label = await asyncio.to_thread(
             service.users().labels().get(userId="me", id=label_id).execute
         )
@@ -3285,6 +3286,7 @@ async def manage_gmail_filter(
         fid = created_filter.get("id", "(unknown)")
         return f"Filter created successfully!\nFilter ID: {fid}"
     elif action_lower == "delete":
+        enforce_permanent_deletion("manage_gmail_filter.delete")
         if not filter_id:
             raise ValueError("filter_id is required for delete action")
         logger.info(f"[manage_gmail_filter] Deleting filter {filter_id}")
